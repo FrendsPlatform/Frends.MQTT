@@ -124,8 +124,13 @@ internal class MQTTConnectionCreator
 
         var messagesList = new ConcurrentQueue<MqttMessage>();
 
+        var maxMessagesReached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
         var handler = (Func<MqttApplicationMessageReceivedEventArgs, Task>)(e =>
         {
+            if (taskInput.MaxMessageCount > 0 && messagesList.Count >= taskInput.MaxMessageCount)
+                return Task.CompletedTask;
+
             dynamic payload = taskInput.PayloadType == PayloadType.String
                 ? GetEncoding(taskOptions.PayloadEncoding, taskOptions.EnableBom, taskOptions.EncodingInString).GetString(e.ApplicationMessage.Payload)
                 : e.ApplicationMessage.Payload.ToArray();
@@ -145,6 +150,10 @@ internal class MQTTConnectionCreator
             };
 
             messagesList.Enqueue(message);
+
+            if (taskInput.MaxMessageCount > 0 && messagesList.Count >= taskInput.MaxMessageCount)
+                maxMessagesReached.TrySetResult(true);
+
             return Task.CompletedTask;
         });
 
@@ -198,7 +207,7 @@ internal class MQTTConnectionCreator
             throw new Exception($"Error while trying to subscribe to MQTT topic: {e.Message} {disconnectInfo ?? string.Empty}");
         }
 
-        await Task.Delay(taskInput.ReceivingTime * 1000, cancellationToken);
+        await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(taskInput.ReceivingTime), cancellationToken), maxMessagesReached.Task);
 
         var result = new Result
         {

@@ -28,6 +28,14 @@ public class Input
     public int ReceivingTime { get; set; }
 
     /// <summary>
+    /// Specifies how many messages the Task (client) will receive before disconnecting from the broker.
+    /// </summary>
+    /// <example>10</example>
+    [Range(1, int.MaxValue, ErrorMessage = "Value must be between 1 and 100.")]
+    [DefaultValue(0)]
+    public int MaxMessageCount { get; set; }
+
+    /// <summary>
     /// The client (session) identificator. This will allow to collect messages from an existing session
     /// </summary>
     /// <example>3fa85f64-5717-4562-b3fc-2c963f66afa6</example>

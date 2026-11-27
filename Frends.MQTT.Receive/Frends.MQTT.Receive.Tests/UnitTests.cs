@@ -192,11 +192,6 @@ internal class UnitTests
     [Test]
     public async Task ShouldSuccessfullyConnectToBrokerWithTlsAndCertificate()
     {
-
-        TestContext.WriteLine($"Current directory: {Directory.GetCurrentDirectory()}");
-        TestContext.WriteLine($"Base directory: {AppContext.BaseDirectory}");
-        TestContext.WriteLine($"Machine: {Environment.MachineName}");
-
         var input = new Input
         {
             Host = "localhost",
@@ -257,5 +252,71 @@ internal class UnitTests
         var finalMessages = await MQTT.Receive(input, options, default);
         Assert.IsTrue(finalMessages.Success, "Receive");
         Assert.AreEqual(6, finalMessages.MessagesList.Count, "Missing messages. Check TLS handshake and broker logs.");
+    }
+
+    [Test]
+    public async Task ShouldOnlyReceiveLimitedAmountOfMessages()
+    {
+        var input = new Input
+        {
+            Host = "localhost",
+            BrokerPort = 8884,
+            ClientId = Guid.NewGuid().ToString(),
+            Topic = "example topic",
+            ReceivingTime = 10,
+            MaxMessageCount = 3,
+            UseTls12 = true,
+            QoS = QoS.ExactlyOnce,
+            AllowInvalidCertificate = true,
+            AuthenticationMethod = AuthenticationMethod.ClientCertificateFromFile,
+            CertificateFilePath = certPath,
+            CertificateKeyFilePath = keyPath,
+        };
+
+        var subscribeResult = await MQTT.Receive(input, options, default);
+
+        Assert.That(
+            subscribeResult.Success,
+            Is.True,
+            $"Subscribe failed. Error: {subscribeResult.Error?.Message}");
+
+        using var publisher = new MqttClientFactory().CreateMqttClient();
+
+        var tlsOptions = new MqttClientTlsOptionsBuilder()
+            .WithCertificateValidationHandler(o =>
+            {
+                if (o.SslPolicyErrors != SslPolicyErrors.None)
+                {
+                    if (input.AllowInvalidCertificate)
+                        return true;
+                    else
+                        throw new InvalidCredentialException(o.SslPolicyErrors.ToString());
+                }
+
+                return true;
+            })
+            .WithSslProtocols(SslProtocols.Tls12)
+            .WithClientCertificates(new[] { CertificateLoader.LoadFromFile(certPath, keyPath) })
+            .Build();
+
+        await publisher.ConnectAsync(
+            new MqttClientOptionsBuilder()
+                .WithTcpServer(input.Host, input.BrokerPort)
+                .WithTlsOptions(tlsOptions)
+                .Build());
+
+        for (int i = 0; i < 6; i++)
+        {
+            await publisher.PublishAsync(
+                new MqttApplicationMessageBuilder()
+                    .WithTopic(input.Topic)
+                    .WithPayload($"TLS test {i}")
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.ExactlyOnce)
+                    .Build());
+        }
+
+        var finalMessages = await MQTT.Receive(input, options, default);
+        Assert.IsTrue(finalMessages.Success, "Receive");
+        Assert.AreEqual(3, finalMessages.MessagesList.Count, "Missing messages. Check TLS handshake and broker logs.");
     }
 }

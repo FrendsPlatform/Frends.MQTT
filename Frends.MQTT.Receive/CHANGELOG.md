@@ -6,6 +6,7 @@
 ### Added
 - Support for client certificate authentication.
 - Option to receive the payload in binary format (base64 string).
+- Parameter MaxMessageCount which enables the Task to stop polling messages if either ReceivingTime or MaxMessageCount comes full.
 
 ## [1.1.0] - 2026-08-17
 ### Added
