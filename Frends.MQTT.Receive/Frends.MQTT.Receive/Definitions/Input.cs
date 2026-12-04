@@ -48,6 +48,13 @@ public class Input
     public string Topic { get; set; }
 
     /// <summary>
+    /// Determines whether the Task should explicitly unsubscribe from the topic after receiving the messages.
+    /// </summary>
+    /// <example>true</example>
+    [DefaultValue(false)]
+    public bool ExplicitUnsubscribe { get; set; }
+
+    /// <summary>
     /// Determines the type of the payload.
     /// </summary>
     /// <example>PayloadType.String</example>

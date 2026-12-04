@@ -24,7 +24,9 @@ internal class MQTTConnectionCreator
         var factory = new MqttClientFactory();
         using var mqttClient = factory.CreateMqttClient();
 
-        string clientID = string.IsNullOrEmpty(taskInput.ClientId)
+        var cleanSession = string.IsNullOrEmpty(taskInput.ClientId);
+
+        string clientID = cleanSession
             ? Guid.NewGuid().ToString("N")
             : taskInput.ClientId;
 
@@ -32,7 +34,7 @@ internal class MQTTConnectionCreator
 
         var options = new MqttClientOptionsBuilder()
             .WithTcpServer(taskInput.Host, taskInput.BrokerPort)
-            .WithCleanSession(false)
+            .WithCleanSession(cleanSession)
             .WithWillQualityOfServiceLevel(qos)
             .WithSessionExpiryInterval(sessionExpiryInterval: uint.MaxValue)
             .WithKeepAlivePeriod(TimeSpan.FromSeconds(taskInput.ReceivingTime))
@@ -157,8 +159,6 @@ internal class MQTTConnectionCreator
             return Task.CompletedTask;
         });
 
-        mqttClient.ApplicationMessageReceivedAsync += handler;
-
         MqttClientConnectResult connectionResponse = null;
         string disconnectInfo = null;
 
@@ -186,6 +186,8 @@ internal class MQTTConnectionCreator
             return new ArgumentException($"Broker rejected connection: {connectionResponse.ResultCode}. ReasonString: {connectionResponse.ReasonString ?? "none provided"}. {disconnectInfo ?? string.Empty}").Handle(taskOptions);
         }
 
+        mqttClient.ApplicationMessageReceivedAsync += handler;
+
         var mqttSubscribeOptions = factory.CreateSubscribeOptionsBuilder()
             .WithTopicFilter(
                 taskInput.Topic,
@@ -209,14 +211,21 @@ internal class MQTTConnectionCreator
 
         await Task.WhenAny(Task.Delay(TimeSpan.FromSeconds(taskInput.ReceivingTime), cancellationToken), maxMessagesReached.Task);
 
+        mqttClient.ApplicationMessageReceivedAsync -= handler;
+
+        var mqttUnsubscribeOptions = factory.CreateUnsubscribeOptionsBuilder()
+            .WithTopicFilter(taskInput.Topic)
+            .Build();
+
+        if (taskInput.ExplicitUnsubscribe)
+            await mqttClient.UnsubscribeAsync(mqttUnsubscribeOptions, cancellationToken);
+
         var result = new Result
         {
             Success = true,
             CurrentClientId = clientID,
             MessagesList = messagesList,
         };
-
-        mqttClient.ApplicationMessageReceivedAsync -= handler;
 
         return result;
     }
