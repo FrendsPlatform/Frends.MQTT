@@ -213,12 +213,19 @@ internal class MQTTConnectionCreator
 
         mqttClient.ApplicationMessageReceivedAsync -= handler;
 
-        var mqttUnsubscribeOptions = factory.CreateUnsubscribeOptionsBuilder()
+        if (taskInput.ExplicitUnsubscribe)
+        {
+            var mqttUnsubscribeOptions = factory.CreateUnsubscribeOptionsBuilder()
             .WithTopicFilter(taskInput.Topic)
             .Build();
 
-        if (taskInput.ExplicitUnsubscribe)
             await mqttClient.UnsubscribeAsync(mqttUnsubscribeOptions, cancellationToken);
+        }
+
+        var mqttDisconnectOptions = factory.CreateClientDisconnectOptionsBuilder()
+            .Build();
+
+        await mqttClient.DisconnectAsync(mqttDisconnectOptions, cancellationToken);
 
         var result = new Result
         {

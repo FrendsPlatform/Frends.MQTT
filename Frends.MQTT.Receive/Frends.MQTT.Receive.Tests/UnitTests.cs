@@ -374,11 +374,7 @@ internal class UnitTests
 
         Assert.That(
             stopwatch.Elapsed,
-            Is.GreaterThanOrEqualTo(TimeSpan.FromSeconds(input.ReceivingTime)));
-
-        Assert.That(
-            stopwatch.Elapsed,
-            Is.LessThan(TimeSpan.FromSeconds(input.ReceivingTime + 5)),
+            Is.LessThan(TimeSpan.FromSeconds(input.ReceivingTime)),
             "Task execution took longer than expected.");
 
         Assert.IsTrue(result.Success, "Receive");
